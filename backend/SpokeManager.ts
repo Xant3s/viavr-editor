@@ -43,6 +43,7 @@ export default class SpokeManager {
             const portBlocked = await checkPort(9090)
             if (portBlocked) {
                 clearInterval(interval)
+                await MainWindow.editorReady
                 mainWindow.send(channels.fromMain.spokePortTaken)
             }
         }, 100)

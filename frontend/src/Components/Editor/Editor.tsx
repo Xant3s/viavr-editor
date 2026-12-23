@@ -111,6 +111,7 @@ export const Editor = () => {
         const id2 = api.on(api.channels.fromMain.projectOpened, onProjectSelected)
         const id3 = api.on(api.channels.fromMain.tryExitApplication, onTryingToQuit)
         const id4 = api.on(api.channels.fromMain.projectUnloaded, returnToWelcomeScreen)
+        api.invoke(api.channels.toMain.editorReady)
 
         return () => {
             api.removeListener(api.channels.fromMain.projectCreated, id1)

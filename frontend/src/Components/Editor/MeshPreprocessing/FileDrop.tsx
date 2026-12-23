@@ -35,7 +35,7 @@ export const FileDrop = ({maxFiles, setFilePaths}) => {
 
 
     useEffect(() => {
-        setFilePaths(files.map(file => file.path))
+        setFilePaths(files.map(file => api.getPathForFile(file)))
     }, [files, setFilePaths])
 
     return <FileUploader

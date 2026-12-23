@@ -9,6 +9,9 @@ import ProjectManager from './ProjectManager/ProjectManager'
 export default class MainWindow {
     private static window: Electron.BrowserWindow
     private static isActuallyQuitting = false
+    private static setEditorReady: () => void
+    /// Resolves once the editor listens to messages from the main process. Messages sent earlier are lost.
+    public static readonly editorReady = new Promise<void>(resolve => MainWindow.setEditorReady = resolve)
 
     public constructor() {
         app.whenReady().then(MainWindow.createWindow)
@@ -16,6 +19,7 @@ export default class MainWindow {
         app.on('window-all-closed', () => MainWindow.onWindowAllClosed(app))
         app.commandLine.appendSwitch('disable-site-isolation-trials') // https://github.com/electron/electron/issues/18214
         ipc.handle(API.channels.toMain.exitApplication, this.exitApplication.bind(this))
+        ipc.handle(API.channels.toMain.editorReady, () => MainWindow.setEditorReady())
         ipc.on('editor:try-exit', () => {
             if (ProjectManager.getInstance().projectIsLoaded()) {
                 if (MainWindow.window && !MainWindow.window.isDestroyed()) {

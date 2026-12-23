@@ -18,6 +18,7 @@ import { Logger } from './Logger'
 import { LocalizationManager } from './LocalizationManager'
 import CustomMenu from './CustomMenu'
 import { AdbUtils } from './AdbUtils'
+import { registerAppProtocol } from './Utils/ElectronUtils'
 
 const startup = async () => {
     const mainWindow = new MainWindow()
@@ -54,10 +55,12 @@ const tryOpenProject = async () => {
     // Also see https://github.com/electron/electron/issues/4690
     if (process.argv.length > 1 && process.argv[1] !== '.') {
         console.log(`Opening project ${process.argv[1]}`)
+        await MainWindow.editorReady
         await ProjectManager.getInstance().openProjectFromFileNoPrompt(process.argv[1])
     }
 }
 
+app.whenReady().then(registerAppProtocol)   // Has to run before the first window is created
 app.whenReady().then(tryOpenProject)
 
 let isShuttingDown = false

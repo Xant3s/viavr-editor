@@ -1,5 +1,6 @@
-import { ipcRenderer } from 'electron'
+import { ipcRenderer, webUtils } from 'electron'
 import Path from 'path'
+import { pathToFileURL } from 'url'
 import { v4 as uuid } from 'uuid'
 
 export const channels = {
@@ -47,6 +48,7 @@ export const channels = {
         downloadAvatar: 'avatar:download',
         deleteAvatarFromFileSystem: 'avatar:delete',
         exitApplication: 'main-window:exit-application',
+        editorReady: 'main-window:editor-ready',
         detectSystemLanguage: 'localization:detect-system-language',
         getDefinitiveLanguage: 'localization:get-definitive-language',
         sendNewLanguageToAllWindows: 'localization:broadcast-language',
@@ -128,11 +130,19 @@ const removeListener = (channel: string, funcId: string) => {
     }
 }
 
+/// Returns the path of a file that was selected or dropped by the user. Replaces `File.path`, which Electron 32 removed.
+const getPathForFile = (file: File) => webUtils.getPathForFile(file)
+
+/// Converts a file system path to a URL that can be used in the renderer process.
+const getFileUrl = (path: string) => pathToFileURL(path).toString()
+
 
 export const API = {
     invoke: invoke,
     on: on,
     removeListener: removeListener,
+    getPathForFile: getPathForFile,
+    getFileUrl: getFileUrl,
     Path: Path,
     channels: channels,
 }

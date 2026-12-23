@@ -34,7 +34,6 @@
     "installVerdaccio": "cd res/plugins/verdaccio-package-registry && npm install"
   },
   "devDependencies": {
-    "@types/adm-zip": "^0.5.0",
     "@types/chai": "^5.0.1",
     "@types/jquery": "^3.5.14",
     "@types/mocha": "^10.0.10",
@@ -72,7 +71,7 @@
     "@types/electron-devtools-installer": "^4.0.0",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "adm-zip": "^0.5.9",
+    "adm-zip": "^0.6.1",
     "compare-versions": "^6.1.0",
     "electron-devtools-installer": "^4.0.0",
     "electron-is-dev": "^3.0.1",

@@ -120,33 +120,109 @@ function Download-File {
     }
 }
 
-function Extract-Zip {
+# Download a file and verify its SHA-256 checksum. Reuses a previous download if it is intact.
+function Get-VerifiedFile {
+    param (
+        [string]$url,
+        [string]$destination,
+        [string]$sha256
+    )
+
+    if ((Test-Path $destination) -and ((Get-FileHash -Path $destination -Algorithm SHA256).Hash -eq $sha256)) {
+        Write-Host "Already downloaded: $destination" -ForegroundColor Green
+        return $true
+    }
+
+    Download-File -url $url -destination $destination | Out-Null
+
+    if ((Test-Path $destination) -and ((Get-FileHash -Path $destination -Algorithm SHA256).Hash -eq $sha256)) {
+        return $true
+    }
+
+    Write-Host "Download is incomplete or corrupted: $url" -ForegroundColor Red
+    Write-Log "Checksum verification failed: $url"
+    return $false
+}
+
+# Unpack a zip file without its top-level folder. The destination only appears once extraction succeeded.
+function Install-ZipPackage {
     param (
         [string]$zipPath,
+        [string]$stagingDir,
         [string]$destination
     )
 
-    Write-Log "Attempting to extract using tar..."
-    try {
-        tar -xf $zipPath -C $destination
-        Write-Log "Extraction completed using tar." -ForegroundColor Green
-    } catch {
-        Write-Log "tar extraction failed, falling back to Expand-Archive..." -ForegroundColor Yellow
+    if (Test-Path $stagingDir) {
+        Remove-Item -Path $stagingDir -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
 
-        # Ensure destination directory exists
-        if (!(Test-Path $destination)) {
-            New-Item -ItemType Directory -Path $destination -Force | Out-Null
-        }
+    # Use the tar that ships with Windows. Other versions on the PATH (e.g. from Git) cannot read zip files.
+    & $windowsTar -xf $zipPath -C $stagingDir --strip-components 1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Failed to extract $zipPath" -ForegroundColor Red
+        Write-Log "Failed to extract $zipPath"
+        Remove-Item -Path $stagingDir -Recurse -Force
+        return $false
+    }
 
-        try {
-            Expand-Archive -Path $zipPath -DestinationPath $destination -Force
-            Write-Log "Extraction completed using Expand-Archive." -ForegroundColor Green
-        } catch {
-            Write-Log "Expand-Archive also failed: $_" -ForegroundColor Red
-            exit 1
+    # Replace leftovers of an incomplete installation
+    if (Test-Path $destination) {
+        Remove-Item -Path $destination -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
+    Move-Item -Path $stagingDir -Destination $destination
+    return $true
+}
+
+# Locate the Android folder of the installed Unity editor (standalone installer or Unity Hub)
+function Get-AndroidPlayerPath {
+    foreach ($editorDir in @("C:\Program Files\Unity 2021.3.45f2\Editor", "C:\Program Files\Unity\Hub\Editor\2021.3.45f2\Editor")) {
+        if (Test-Path "$editorDir\Unity.exe") {
+            return "$editorDir\Data\PlaybackEngines\AndroidPlayer"
         }
     }
+    return $null
 }
+
+$windowsTar = "$env:SystemRoot\System32\tar.exe"
+if (Test-Path "$env:SystemRoot\Sysnative\tar.exe") {
+    $windowsTar = "$env:SystemRoot\Sysnative\tar.exe"   # real System32 when running in 32-bit PowerShell
+}
+
+# Android build tools required by Unity 2021.3.45f2. Unity's Android support installer does not include them.
+# When updating Unity, check https://docs.unity3d.com/2021.3/Documentation/Manual/android-supported-dependency-versions.html
+# 'folder' is relative to the AndroidPlayer folder, 'marker' is a file that exists if the package is installed.
+$androidRepository = "https://dl.google.com/android/repository"
+$androidPackages = @(
+    @{ name = "OpenJDK 11.0.14.1"; folder = "OpenJDK"; marker = "bin\java.exe"
+       url = "https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.14.1%2B1/OpenJDK11U-jdk_x64_windows_hotspot_11.0.14.1_1.zip"
+       sha256 = "3e7da701aa92e441418299714f0ed6db10c3bb1e2db625c35a2c2cd9cc619731" },
+    @{ name = "Android NDK r21d"; folder = "NDK"; marker = "source.properties"
+       url = "$androidRepository/android-ndk-r21d-windows-x86_64.zip"
+       sha256 = "18335e57f8acab5a4acf6a2204130e64f99153015d55eb2667f8c28d4724d927" },
+    @{ name = "Android SDK Build Tools 34.0.0"; folder = "SDK\build-tools\34.0.0"; marker = "aapt2.exe"
+       url = "$androidRepository/build-tools_r34-windows.zip"
+       sha256 = "9be665ad74ef22bf0e489b37db465074484df79b95f26d759945d5c25a47b326" },
+    @{ name = "Android SDK Command-line Tools 6.0"; folder = "SDK\cmdline-tools\6.0"; marker = "bin\sdkmanager.bat"
+       url = "$androidRepository/commandlinetools-win-8092744_latest.zip"
+       sha256 = "5de99ed67cb2e30fe443baf8b282d1b0b6247d0c25c6d888a7e8657b3b35c281" },
+    @{ name = "Android SDK Platform Tools 32.0.0"; folder = "SDK\platform-tools"; marker = "adb.exe"
+       url = "$androidRepository/platform-tools_r32.0.0-windows.zip"
+       sha256 = "41f4c7512b32cbb3f8c624c20b56326abb692a6f169b03b4b63b6c5a6fdbb08c" },
+    @{ name = "Android SDK Tools 26.1.1"; folder = "SDK\tools"; marker = "source.properties"
+       url = "$androidRepository/sdk-tools-windows-4333796.zip"
+       sha256 = "7e81d69c303e47a4f0e748a6352d85cd0c8fd90a5a95ae4e076b5e5f960d3c7a" },
+    @{ name = "Android SDK Platform 33"; folder = "SDK\platforms\android-33"; marker = "android.jar"
+       url = "$androidRepository/platform-33-ext3_r03.zip"
+       sha256 = "b32b10f787867987f03ae8e101d217e053a9065b7136379fb353b388379aed1d" },
+    @{ name = "Android SDK Platform 34"; folder = "SDK\platforms\android-34"; marker = "android.jar"
+       url = "$androidRepository/platform-34-ext7_r03.zip"
+       sha256 = "16fdb74c55e59ae3ef52def135aec713508467bd56d7dabcd8c9be31fa8b20f3" },
+    @{ name = "Android SDK Platform 35"; folder = "SDK\platforms\android-35"; marker = "android.jar"
+       url = "$androidRepository/platform-35_r02.zip"
+       sha256 = "0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0" }
+)
 
 
 
@@ -262,7 +338,7 @@ Install-Software -Name "Visual Studio" -InstallScript {
 ### Unity Hub ###
 Install-Software -Name "Unity Hub" -InstallScript {
     $unityHubInstaller = "$env:TEMP\UnityHubSetup.exe"
-    $unityHubURL = "https://downloads.games.informatik.uni-wuerzburg.de/via-vr/vendor/unity/UnityHubSetup.exe"
+    $unityHubURL = "https://public-cdn.cloud.unity3d.com/hub/prod/UnityHubSetup.exe"
 
     # Download Unity Hub installer
     Write-Host "Downloading Unity Hub..."
@@ -285,16 +361,22 @@ Install-Software -Name "Unity" -InstallScript {
         New-Item -ItemType Directory -Path $unityPluginsDir -Force | Out-Null
     }
     
-    # List of files to download
+    # Official installers from Unity. The URL contains the changeset of the Unity version.
+    $unityDownloadUrl = "https://download.unity3d.com/download_unity/88f88f591b2e"
     $filesToDownload = @(
-        @{ url = "https://downloads.games.informatik.uni-wuerzburg.de/via-vr/vendor/unity/2021.3.45f2/AndroidPlayer.zip"; destination = "$unityPluginsDir\AndroidPlayer.zip" },
-        @{ url = "https://downloads.games.informatik.uni-wuerzburg.de/via-vr/vendor/unity/2021.3.45f2/UnitySetup64-2021.3.45f2.exe"; destination = "$unityPluginsDir\UnitySetup64-2021.3.45f2.exe" },
-        @{ url = "https://downloads.games.informatik.uni-wuerzburg.de/via-vr/vendor/unity/2021.3.45f2/UnitySetup-Android-Support-for-Editor-2021.3.45f2.exe"; destination = "$unityPluginsDir\UnitySetup-Android-Support-for-Editor-2021.3.45f2.exe" }
+        @{ url = "$unityDownloadUrl/Windows64EditorInstaller/UnitySetup64-2021.3.45f2.exe"
+           destination = "$unityPluginsDir\UnitySetup64-2021.3.45f2.exe"
+           sha256 = "ac7b45ed97d59f173d70a993362c84909c8c4b63280bd4cc30f9a5989abf2596" },
+        @{ url = "$unityDownloadUrl/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-2021.3.45f2.exe"
+           destination = "$unityPluginsDir\UnitySetup-Android-Support-for-Editor-2021.3.45f2.exe"
+           sha256 = "7d5e13f97c93718d4bc452c24a721ac845a1104e04a4e4747199a9b5a0dfe100" }
     )
 
-    # Download files
+    # Download files. Do not install anything if a download is broken.
     foreach ($file in $filesToDownload) {
-        Download-File -url $file.url -destination $file.destination
+        if (-not (Get-VerifiedFile -url $file.url -destination $file.destination -sha256 $file.sha256)) {
+            return
+        }
     }
 
     Write-Host "Installing Unity. This will take a while, please wait..."
@@ -307,27 +389,54 @@ Install-Software -Name "Unity" -InstallScript {
     Write-Log "Installing Android support for Unity..."
     Start-Process -FilePath "$PWD\plugins\unity\UnitySetup-Android-Support-for-Editor-2021.3.45f2.exe" -ArgumentList "/S" -Wait
 
-    
-    # Define extraction path
-    Write-Host "Installing Android build tools for Unity..."
-    Write-Log "Installing Android build tools for Unity..."
-    $androidPlayerPath = "C:\Program Files\Unity 2021.3.45f2\Editor\Data\PlaybackEngines\AndroidPlayer"
-
-    # Ensure destination directory exists
-    if (!(Test-Path $androidPlayerPath)) {
-        New-Item -ItemType Directory -Path $androidPlayerPath -Force | Out-Null
-    }
-
-    # Extract AndroidPlayer.zip to the correct location and wait for completion
-    # Ensure destination directory exists
-    if (!(Test-Path $androidPlayerPath)) {
-        New-Item -ItemType Directory -Path $androidPlayerPath -Force | Out-Null
-    }
-    Extract-Zip -zipPath "$PWD\plugins\unity\AndroidPlayer.zip" -destination $androidPlayerPath
     Write-Log "Unity installed"
 
 } -CheckInstalled {
     (Test-Path "C:\Program Files\Unity 2021.3.45f2\Editor\Unity.exe") -or (Test-Path "C:\Program Files\Unity\Hub\Editor\2021.3.45f2\Editor\Unity.exe")
+}
+
+### Android Build Tools ###
+Install-Software -Name "Android Build Tools" -InstallScript {
+    $androidPlayerPath = Get-AndroidPlayerPath
+    if (-not $androidPlayerPath) {
+        Write-Host "Unity was not found. Cannot install the Android build tools." -ForegroundColor Red
+        return
+    }
+
+    $downloadDir = "$PWD\plugins\unity"
+    New-Item -ItemType Directory -Path $downloadDir -Force | Out-Null
+
+    Write-Host "Downloading and installing the Android build tools (about 1.9 GB). This will take a while, please wait..."
+    Write-Host "The Android SDK is subject to Google's license: https://developer.android.com/studio/terms" -ForegroundColor Yellow
+
+    foreach ($package in $androidPackages) {
+        $destination = "$androidPlayerPath\$($package.folder)"
+        if (Test-Path "$destination\$($package.marker)") {
+            Write-Host "$($package.name) is already installed." -ForegroundColor Green
+            continue
+        }
+
+        Write-Host "Installing $($package.name)..."
+        Write-Log "Installing $($package.name)..."
+        $zipPath = "$downloadDir\$($package.url.Split('/')[-1])"
+        if (-not (Get-VerifiedFile -url $package.url -destination $zipPath -sha256 $package.sha256)) {
+            continue
+        }
+        if (Install-ZipPackage -zipPath $zipPath -stagingDir "$androidPlayerPath\tmp" -destination $destination) {
+            Remove-Item -Path $zipPath -Force
+        }
+    }
+} -CheckInstalled {
+    $androidPlayerPath = Get-AndroidPlayerPath
+    if (-not $androidPlayerPath) {
+        return $false
+    }
+    foreach ($package in $androidPackages) {
+        if (-not (Test-Path "$androidPlayerPath\$($package.folder)\$($package.marker)")) {
+            return $false
+        }
+    }
+    return $true
 }
 
 ### Unity License ###

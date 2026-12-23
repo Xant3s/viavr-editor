@@ -47,7 +47,7 @@
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
     "electron": "^18.2.3",
-    "electron-builder": "^25.1.8",
+    "electron-builder": "^26.18.0",
     "electron-reloader": "^1.2.3",
     "eslint": "^8.33.0",
     "eslint-plugin-react": "^7.32.2",

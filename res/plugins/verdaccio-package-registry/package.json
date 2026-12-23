@@ -9,6 +9,6 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "verdaccio": "^5.29.2"
+    "verdaccio": "^5.33.0"
   }
 }

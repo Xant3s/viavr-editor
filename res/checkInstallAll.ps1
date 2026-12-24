@@ -43,6 +43,21 @@ function Check-Command {
     }
 }
 
+# Add a directory to the PATH of the machine and of the current session, keeping all other entries
+function Add-ToPath {
+    param (
+        [string]$directory
+    )
+
+    $machinePath = [System.Environment]::GetEnvironmentVariable("Path", [System.EnvironmentVariableTarget]::Machine)
+    if (($machinePath -split ";").TrimEnd("\") -notcontains $directory) {
+        [System.Environment]::SetEnvironmentVariable("Path", $machinePath.TrimEnd(";") + ";$directory", [System.EnvironmentVariableTarget]::Machine)
+    }
+    if (($env:Path -split ";").TrimEnd("\") -notcontains $directory) {
+        $env:Path += ";$directory"
+    }
+}
+
 function Install-Software {
     param (
         [string]$Name,
@@ -179,12 +194,7 @@ Start-Transcript -Path "C:\viavr-install-transcript.log" -Append
 Install-Software -Name "Git" -InstallScript {
     & "$PWD\dependenciesScripts\Git\gitInstaller.ps1"
 
-    # Check if Git is in PATH after installation
-    $gitPath = "C:\Program Files\Git\cmd"
-    if (!(Get-Command git -ErrorAction SilentlyContinue)) {
-        Write-Log "Git not found in PATH. Adding it..."
-        [System.Environment]::SetEnvironmentVariable("Path", $env:Path + ";$gitPath", [System.EnvironmentVariableTarget]::Machine)
-    }
+    Add-ToPath "C:\Program Files\Git\cmd"
 } -CheckInstalled {
     Test-Path "C:\Program Files\Git\cmd\git.exe"
 }
@@ -204,11 +214,7 @@ Install-Software -Name "Node.js" -InstallScript {
         $nodeAvailable = $false
     }
     else {
-        # Update PATH in the current session
-        $env:Path += ";$nodePath"
-
-        # Persist PATH update for future sessions
-        [System.Environment]::SetEnvironmentVariable("Path", $env:Path, [System.EnvironmentVariableTarget]::Machine)
+        Add-ToPath $nodePath
 
         # Verify installation
         node -v

@@ -13,15 +13,15 @@ else
 }
 
 #Unity hub installer
-$unityHubUrl = "https://public-cdn.cloud.unity3d.com/hub/prod/UnityHubSetup.exe"
-$unityHubInstaller = "UnityHubSetup.exe"
+$unityHubUrl = "https://public-cdn.cloud.unity3d.com/hub/prod/UnityHubSetup-x64.exe"
+$unityHubInstaller = "UnityHubSetup-x64.exe"
 
 # Download Unity Hub
 if (-not (Test-Path $unityHubInstaller)) {
     Write-Host "Starting Unity Hub download. If the script dosent continue automatically due to the long downloadtime please press enter after the download is finished to continue." -ForegroundColor Yellow
     try
     {
-        Start-BitsTransfer -Source $unityHubUrl -Destination $unityHubInstaller
+        Start-BitsTransfer -Source $unityHubUrl -Destination $unityHubInstaller -ErrorAction Stop
     }catch
     {
         Write-Host "Failed to Download Unity Hub. Aborting..." -ForegroundColor Red

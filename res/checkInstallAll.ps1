@@ -79,6 +79,7 @@ function Install-Software {
     }
 }
 
+# Returns whether the download succeeded
 function Download-File {
     param (
         [string]$url,
@@ -92,7 +93,7 @@ function Download-File {
         Write-Log "Using BitsTransfer..."
         Start-BitsTransfer -Source $url -Destination $destination -ErrorAction Stop
         Write-Host "Download completed." -ForegroundColor Green
-        return
+        return $true
     } catch {
         Write-Log "BitsTransfer failed: $_" -ForegroundColor Red
     }
@@ -103,7 +104,7 @@ function Download-File {
         $webClient = New-Object System.Net.WebClient
         $webClient.DownloadFile($url, $destination)
         Write-Host "Download completed." -ForegroundColor Green
-        return
+        return $true
     } catch {
         Write-Host "WebClient failed: $_" -ForegroundColor Red
     }
@@ -111,12 +112,13 @@ function Download-File {
     # Finally, try using Invoke-WebRequest if both above methods fail
     try {
         Write-Log "Using Invoke-WebRequest..."
-        Invoke-WebRequest -Uri $url -OutFile $destination
+        Invoke-WebRequest -Uri $url -OutFile $destination -ErrorAction Stop
         Write-Host "Download completed." -ForegroundColor Green
-        return
+        return $true
     } catch {
         Write-Host "Invoke-WebRequest failed: $_" -ForegroundColor Red
         Write-Host "All download methods failed." -ForegroundColor Red
+        return $false
     }
 }
 
@@ -337,17 +339,23 @@ Install-Software -Name "Visual Studio" -InstallScript {
 
 ### Unity Hub ###
 Install-Software -Name "Unity Hub" -InstallScript {
-    $unityHubInstaller = "$env:TEMP\UnityHubSetup.exe"
-    $unityHubURL = "https://public-cdn.cloud.unity3d.com/hub/prod/UnityHubSetup.exe"
+    $unityHubInstaller = "$env:TEMP\UnityHubSetup-x64.exe"
+    $unityHubURL = "https://public-cdn.cloud.unity3d.com/hub/prod/UnityHubSetup-x64.exe"
 
     # Download Unity Hub installer
     Write-Host "Downloading Unity Hub..."
-    Download-File -url $unityHubURL -destination $unityHubInstaller
+    if (Test-Path $unityHubInstaller) {
+        Remove-Item -Path $unityHubInstaller -Force   # Never run a leftover of an earlier download
+    }
+    if (-not (Download-File -url $unityHubURL -destination $unityHubInstaller)) {
+        Write-Host "Unity Hub could not be downloaded. Skipping installation." -ForegroundColor Red
+        Write-Log "Unity Hub download failed: $unityHubURL"
+        return
+    }
 
     # Run the installer silently and wait for completion
     Write-Host "Installing Unity Hub..."
     Start-Process -FilePath $unityHubInstaller -ArgumentList "/S" -Wait
-    Write-Host "Unity Hub installation completed." -ForegroundColor Green
 } -CheckInstalled {
     Test-Path "C:\Program Files\Unity Hub\Unity Hub.exe"
 }

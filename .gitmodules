@@ -1,9 +1,9 @@
 [submodule "res/plugins/spoke"]
 	path = res/plugins/spoke
-	url = https://gitlab2.informatik.uni-wuerzburg.de/via-vr/spoke.git
+	url = https://github.com/Xant3s/viavr-spoke.git
 [submodule "res/plugins/viavr-reticulum"]
 	path = res/plugins/viavr-reticulum
-	url = https://gitlab2.informatik.uni-wuerzburg.de/via-vr/reticulum.git
+	url = https://github.com/Xant3s/viavr-reticulum.git
 [submodule "res/plugins/viavr-nearspark"]
 	path = res/plugins/viavr-nearspark
-	url = https://gitlab2.informatik.uni-wuerzburg.de/via-vr/nearspark.git
+	url = https://github.com/Xant3s/viavr-nearspark.git
